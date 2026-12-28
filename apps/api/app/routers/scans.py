@@ -1,19 +1,22 @@
-"""Read-only scan results API; scan creation and execution are later milestones."""
+"""Asynchronous scan submission, progress and persisted results."""
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.errors import ApiError
-from app.models import Finding, Scan, ScanFile
-from app.schemas.api import FindingResponse, Page, ScanFileResponse, ScanResponse
+from app.models import Finding, Scan, ScanFile, ScanFeatures
+from app.schemas.api import FindingResponse, Page, ScanCreate, ScanFileResponse, ScanResponse, ScanFeaturesResponse, RecoveryResponse
+from app.services.scan_queue import ScanQueue, QueueUnavailable, get_scan_queue
+from app.services.scanner import create_scan, mark_failed, cancel_scan, recover_stale
 from app.services.repositories import require_repository
 
 router = APIRouter(prefix="/scans", tags=["Scans"])
 Db = Annotated[Session, Depends(get_db)]
+QueueDependency = Annotated[ScanQueue, Depends(get_scan_queue)]
 
 
 def require_scan(db: Session, scan_id: UUID) -> Scan:
@@ -21,6 +24,53 @@ def require_scan(db: Session, scan_id: UUID) -> Scan:
     if scan is None:
         raise ApiError(404, "scan_not_found", "Scan not found.")
     return scan
+
+
+@router.post(
+    "", response_model=ScanResponse, status_code=202,
+    responses={
+        200: {"model": ScanResponse, "description": "Identical active/completed scan"},
+        503: {"model": ScanResponse, "description": "Scan could not be queued"},
+    },
+)
+def start_scan(payload: ScanCreate, response: Response, db: Db, queue: QueueDependency):
+    scan, created = create_scan(db, payload)
+    if not created:
+        response.status_code = 200
+        return scan
+    scan_id = scan.id
+    db.commit()  # No transaction/row lock is held during the Redis operation.
+    try:
+        queue.enqueue(scan_id)
+    except QueueUnavailable:
+        scan = mark_failed(db, scan_id, "queue_unavailable", queued_only=True)
+        if scan is None:
+            raise ApiError(404, "scan_not_found", "Scan not found.")
+        if scan.status == "failed":
+            response.status_code = 503
+        # If the worker already claimed a job despite a lost Redis response, preserve its state.
+        return scan
+    return require_scan(db, scan_id)
+
+
+@router.get("/queue/health")
+def queue_health(queue: QueueDependency):
+    try:
+        return {"status": "ready", "queued_jobs": queue.health()}
+    except QueueUnavailable:
+        raise ApiError(503, "queue_unavailable", "Redis queue unavailable.") from None
+
+
+@router.post("/recover-stale", response_model=RecoveryResponse)
+def reconcile_scans(
+    db: Db, queue: QueueDependency,
+    stale_after_seconds: Annotated[int, Query(ge=300, le=86400)] = 600,
+):
+    try:
+        checked, recovered = recover_stale(db, queue, stale_after_seconds)
+    except QueueUnavailable:
+        raise ApiError(503, "queue_unavailable", "Cannot reconcile while Redis is unavailable.") from None
+    return {"checked": len(checked), "recovered": len(recovered), "scan_ids": recovered}
 
 
 @router.get("", response_model=Page[ScanResponse])
@@ -77,3 +127,20 @@ def list_findings(
         .offset(offset).limit(limit)
     ).all()
     return {"items": rows, "total": total, "limit": limit, "offset": offset}
+
+
+@router.post("/{scan_id}/cancel", response_model=ScanResponse)
+def cancel(scan_id: UUID, db: Db):
+    return cancel_scan(db, scan_id)
+
+
+@router.get("/{scan_id}/features", response_model=ScanFeaturesResponse)
+def scan_features(scan_id: UUID, db: Db):
+    require_scan(db, scan_id)
+    features = db.get(ScanFeatures, scan_id)
+    if features is None:
+        raise ApiError(
+            404, "features_unavailable",
+            "No feature vector exists for this scan. Only new completed/partial scans have features.",
+        )
+    return features

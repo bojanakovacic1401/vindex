@@ -60,6 +60,12 @@ class SyncResponse(BaseModel):
     synced_at: datetime
 
 
+class ScanCreate(BaseModel):
+    repo_id: UUID
+    pr_id: UUID
+    max_python_files: int = Field(default=10, ge=1, le=20)
+
+
 class ScanResponse(OrmResponse):
     id: UUID
     repo_id: UUID
@@ -69,6 +75,11 @@ class ScanResponse(OrmResponse):
     config_hash: str
     status: str
     progress: int
+    stage: str
+    max_python_files: int | None
+    processed_files: int | None
+    total_files: int | None
+    heartbeat_at: datetime | None
     skipped_count: int
     error_code: str | None
     created_at: datetime
@@ -100,3 +111,16 @@ class FindingResponse(OrmResponse):
     evidence_ref: str | None
     fingerprint: str
     review_status: str
+
+class ScanFeaturesResponse(OrmResponse):
+    scan_id: UUID
+    schema_version: str
+    features: dict[str, int | float]
+    eligible_for_training: bool
+    computed_at: datetime
+
+
+class RecoveryResponse(BaseModel):
+    checked: int
+    recovered: int
+    scan_ids: list[UUID]

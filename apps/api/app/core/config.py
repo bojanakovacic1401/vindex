@@ -9,6 +9,8 @@ class Settings(BaseSettings):
     app_name: str = "Vindex"
     app_version: str = "0.1.0"
     database_url: str
+    redis_url: str = "redis://127.0.0.1:6380/0"
+    scan_queue_name: str = "vindex-scans"
 
     model_config = SettingsConfigDict(
         env_file=PROJECT_ROOT / ".env",

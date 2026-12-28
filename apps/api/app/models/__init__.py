@@ -3,5 +3,6 @@ from app.models.repository import Repository
 from app.models.pull_request import PullRequest
 from app.models.scan import Scan, ScanFile
 from app.models.finding import Finding
+from app.models.scan_features import ScanFeatures
 
-__all__ = ["Repository", "PullRequest", "Scan", "ScanFile", "Finding"]
+__all__ = ["Repository", "PullRequest", "Scan", "ScanFile", "Finding", "ScanFeatures"]

@@ -17,6 +17,8 @@ from sqlalchemy.pool import StaticPool
 from app.core.database import Base, get_db
 from app.main import app
 from app.services.github import GitHubClient, get_github_client
+from app.services.scan_queue import get_scan_queue, QueueUnavailable
+from app.services.scanner import execute_scan
 
 
 def sample_repository():
@@ -81,8 +83,50 @@ def db_engine():
     engine.dispose()
 
 
+class InProcessQueue:
+    """Test double; queued jobs only run when the test explicitly drains them."""
+    def __init__(self, engine, github):
+        self.engine = engine
+        self.github = github
+        self.inline = False
+        self.unavailable = False
+        self.jobs = {}
+
+    def enqueue(self, scan_id):
+        if self.unavailable:
+            raise QueueUnavailable()
+        self.jobs[scan_id] = "queued"
+        if self.inline:
+            self.run(scan_id)
+
+    def run(self, scan_id):
+        self.jobs[scan_id] = "started"
+        with Session(self.engine) as db, httpx.Client(
+            base_url="https://api.github.com",
+            transport=httpx.MockTransport(self.github.handle),
+            follow_redirects=False,
+        ) as http:
+            execute_scan(db, GitHubClient(http), scan_id)
+        self.jobs[scan_id] = "finished"
+
+    def job_status(self, scan_id):
+        if self.unavailable:
+            raise QueueUnavailable()
+        return self.jobs.get(scan_id, "missing")
+
+    def health(self):
+        if self.unavailable:
+            raise QueueUnavailable()
+        return sum(status == "queued" for status in self.jobs.values())
+
+
 @pytest.fixture
-def client(db_engine, mock_github):
+def fake_queue(db_engine, mock_github):
+    return InProcessQueue(db_engine, mock_github)
+
+
+@pytest.fixture
+def client(db_engine, mock_github, fake_queue):
     def db_dependency():
         with Session(db_engine) as db:
             yield db
@@ -97,6 +141,7 @@ def client(db_engine, mock_github):
 
     app.dependency_overrides[get_db] = db_dependency
     app.dependency_overrides[get_github_client] = github_dependency
+    app.dependency_overrides[get_scan_queue] = lambda: fake_queue
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()

@@ -6,3 +6,6 @@ sqlalchemy>=2.0,<3
 psycopg[binary]>=3,<4
 pydantic-settings>=2,<3
 alembic>=1.13,<2
+redis>=5,<9
+rq>=2.2,<3
+fakeredis>=2,<3

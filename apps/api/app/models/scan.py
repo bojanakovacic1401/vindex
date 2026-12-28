@@ -3,7 +3,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import (
     CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint, Index,
-    Integer, String, UniqueConstraint, Uuid, func,
+    Integer, String, UniqueConstraint, Uuid, func, text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -24,6 +24,13 @@ class Scan(Base):
         CheckConstraint("progress BETWEEN 0 AND 100", name="ck_scan_progress"),
         CheckConstraint("skipped_count >= 0", name="ck_scan_skipped"),
         Index("ix_scan_repo_created", "repo_id", "created_at"),
+        Index(
+            "uq_scan_active_snapshot",
+            "pr_id", "base_sha", "head_sha", "config_hash",
+            unique=True,
+            postgresql_where=text("status IN ('queued', 'running', 'completed')"),
+            sqlite_where=text("status IN ('queued', 'running', 'completed')"),
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
@@ -34,6 +41,11 @@ class Scan(Base):
     config_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="queued")
     progress: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    stage: Mapped[str] = mapped_column(String(32), nullable=False, default="queued", server_default="queued")
+    max_python_files: Mapped[int | None] = mapped_column(Integer)
+    processed_files: Mapped[int | None] = mapped_column(Integer, default=0)
+    total_files: Mapped[int | None] = mapped_column(Integer)
+    heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     skipped_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     error_code: Mapped[str | None] = mapped_column(String(80))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
