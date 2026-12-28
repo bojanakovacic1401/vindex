@@ -1,15 +1,31 @@
-from fastapi import FastAPI
-from fastapi import HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.core.config import settings
 from app.core.database import engine
+from app.core.errors import ApiError
+from app.routers.findings import router as findings_router
+from app.routers.repositories import router as repositories_router
+from app.routers.scans import router as scans_router
 
 app = FastAPI(
-    title="Vindex",
+    title=settings.app_name,
     description="Intelligent Code Review and Repository Intelligence",
-    version="0.1.0",
+    version=settings.app_version,
 )
+app.include_router(repositories_router, prefix="/api/v1")
+app.include_router(scans_router, prefix="/api/v1")
+app.include_router(findings_router, prefix="/api/v1")
+
+
+@app.exception_handler(ApiError)
+async def handle_api_error(request: Request, exc: ApiError):
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"error": {"code": exc.code, "message": exc.message}},
+    )
 
 
 @app.get("/health")
@@ -22,8 +38,6 @@ def readiness_check():
     try:
         with engine.connect() as connection:
             connection.execute(text("SELECT 1"))
-
-        return {"status": "ready", "database": "connected"}
-
     except SQLAlchemyError:
-        raise HTTPException(status_code=503, detail="Database unavailable")
+        raise HTTPException(status_code=503, detail="Database unavailable") from None
+    return {"status": "ready", "database": "connected"}
