@@ -64,7 +64,7 @@ def test_cross_scan_finding_rejected(db_engine):
         repo = add_repo(db, 1)
         pr = add_pr(db, repo)
         first = add_scan(db, repo, pr)
-        second = add_scan(db, repo, pr)
+        second = add_scan(db, repo, pr, status="failed")
         file = ScanFile(scan_id=first.id, path="example.py")
         db.add(file)
         db.flush()
@@ -76,3 +76,23 @@ def test_cross_scan_finding_rejected(db_engine):
         with pytest.raises(IntegrityError):
             db.flush()
         db.rollback()
+
+
+def test_duplicate_active_snapshot_rejected(db_engine):
+    with Session(db_engine) as db:
+        repo = add_repo(db, 1)
+        pr = add_pr(db, repo)
+        first = add_scan(db, repo, pr)
+        with pytest.raises(IntegrityError):
+            add_scan(db, repo, pr, status="running")
+        db.rollback()
+
+
+def test_retry_after_partial_allowed(db_engine):
+    with Session(db_engine) as db:
+        repo = add_repo(db, 1)
+        pr = add_pr(db, repo)
+        partial = add_scan(db, repo, pr, status="partial")
+        retry = add_scan(db, repo, pr, status="running")
+        assert partial.id != retry.id
+        db.commit()

@@ -1,0 +1,39 @@
+# Local development only; layer on top of the database and worker compose files.
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: infra/api.Dockerfile
+    restart: unless-stopped
+    environment:
+      APP_NAME: Vindex
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      REDIS_URL: redis://redis:6379/0
+      SCAN_QUEUE_NAME: vindex-scans
+      VINDEX_ACCESS_KEY: ${VINDEX_ACCESS_KEY:-}
+      ML_MODEL_PATH: /app/data/ml/${VINDEX_MODEL_FILE:-model.json}
+      ML_ALLOW_DEMO_MODEL: ${ML_ALLOW_DEMO_MODEL:-false}
+      RAG_ENABLE_OLLAMA: "false"
+    volumes:
+      - ../data/ml:/app/data/ml:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+  web:
+    build:
+      context: ..
+      dockerfile: infra/web.Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      api:
+        condition: service_healthy

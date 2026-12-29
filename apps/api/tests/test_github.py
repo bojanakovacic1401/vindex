@@ -73,3 +73,18 @@ def test_malformed_provider_data(client, mock_github):
     del mock_github.repository["private"]
     result = client.post("/api/v1/repositories", json={"url": "https://github.com/example/review-demo"})
     assert result.status_code == 502
+
+
+def test_compressed_provider_response_is_not_decoded_twice():
+    import gzip
+    import json
+    import httpx
+    from app.services.github import GitHubClient
+    from conftest import sample_repository
+
+    body = gzip.compress(json.dumps(sample_repository()).encode())
+    def handle(request):
+        return httpx.Response(200, content=body, headers={"Content-Encoding": "gzip"})
+
+    with httpx.Client(base_url="https://api.github.com", transport=httpx.MockTransport(handle)) as http:
+        assert GitHubClient(http).get_repository("example", "review-demo").id == 123

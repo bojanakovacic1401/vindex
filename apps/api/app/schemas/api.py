@@ -124,3 +124,8 @@ class RecoveryResponse(BaseModel):
     checked: int
     recovered: int
     scan_ids: list[UUID]
+
+
+class ScanContextResponse(BaseModel):
+    repository: RepositoryResponse
+    pull_request: PullRequestResponse

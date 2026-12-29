@@ -8,8 +8,8 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.errors import ApiError
-from app.models import Finding, Scan, ScanFile, ScanFeatures
-from app.schemas.api import FindingResponse, Page, ScanCreate, ScanFileResponse, ScanResponse, ScanFeaturesResponse, RecoveryResponse
+from app.models import Finding, Scan, ScanFile, ScanFeatures, PullRequest
+from app.schemas.api import FindingResponse, Page, ScanCreate, ScanFileResponse, ScanResponse, ScanFeaturesResponse, RecoveryResponse, ScanContextResponse
 from app.services.scan_queue import ScanQueue, QueueUnavailable, get_scan_queue
 from app.services.scanner import create_scan, mark_failed, cancel_scan, recover_stale
 from app.services.repositories import require_repository
@@ -94,6 +94,17 @@ def list_scans(
 @router.get("/{scan_id}", response_model=ScanResponse)
 def scan_detail(scan_id: UUID, db: Db):
     return require_scan(db, scan_id)
+
+
+@router.get("/{scan_id}/context", response_model=ScanContextResponse)
+def scan_context(scan_id: UUID, db: Db):
+    """Current repository/PR metadata for navigation; snapshot SHAs remain on Scan."""
+    scan = require_scan(db, scan_id)
+    repository = require_repository(db, scan.repo_id)
+    pr = db.get(PullRequest, scan.pr_id)
+    if pr is None or pr.repo_id != scan.repo_id:
+        raise ApiError(404, "pull_request_not_found", "Pull request not found.")
+    return {"repository": repository, "pull_request": pr}
 
 
 @router.get("/{scan_id}/files", response_model=Page[ScanFileResponse])

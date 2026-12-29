@@ -9,3 +9,6 @@ __all__ = ["Repository", "PullRequest", "Scan", "ScanFile", "Finding", "ScanFeat
 from app.models.review_label import ReviewLabel
 
 __all__.append("ReviewLabel")
+from app.models.review_context import FindingReviewEvent, ScanContextChunk
+
+__all__.extend(["FindingReviewEvent", "ScanContextChunk"])

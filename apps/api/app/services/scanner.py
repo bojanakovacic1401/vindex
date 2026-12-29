@@ -13,12 +13,13 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError
-from app.models import Finding, PullRequest, Repository, Scan, ScanFile, ScanFeatures
+from app.models import Finding, PullRequest, Repository, Scan, ScanFile, ScanFeatures, ScanContextChunk
 from app.schemas.api import ScanCreate
 from app.services.github import GitHubChangedFile, GitHubClient, GitHubPullRequestDetail
 from app.services.repositories import require_repository
 from packages.analyzer.diff import DiffError, parse_patch, verify_patch
 from packages.ml.features import FEATURE_SCHEMA_VERSION, extract_features
+from packages.rag.chunks import CONTEXT_SCHEMA, ContextChunk, structural_chunks
 from packages.analyzer.python_rules import (
     AnalysisError, Candidate, RULESET_VERSION, analyze_python, decode_source,
 )
@@ -53,6 +54,7 @@ class FileResult:
     reason: str | None = None
     blob_sha: str | None = None
     findings: list[Candidate] = field(default_factory=list)
+    context_chunks: list[ContextChunk] = field(default_factory=list)
 
 
 @dataclass
@@ -70,6 +72,7 @@ def _config_hash(max_python_files: int) -> str:
     config = {
         "rules": RULESET_VERSION,
         "feature_schema": FEATURE_SCHEMA_VERSION,
+        "context_schema": CONTEXT_SCHEMA,
         "max_python_files": max_python_files,
         "max_total_changed_lines": MAX_TOTAL_CHANGED_LINES,
         "max_files_listed": MAX_FILES_LISTED,
@@ -118,6 +121,7 @@ def _scan_file(file: GitHubChangedFile, github: GitHubClient,
         source = decode_source(raw)
         added = verify_patch(parsed, source, file.additions, file.deletions)
         result.findings = analyze_python(source, added)
+        result.context_chunks = structural_chunks(source, added)
     except DiffError as exc:
         result.reason = str(exc)
         return result
@@ -249,6 +253,12 @@ def _persist_result(db: Session, scan_id: UUID, result: ReviewResult) -> Scan:
         )
         db.add(row)
         db.flush()
+        if file.state == 'analyzed' and file.blob_sha:
+            for chunk in file.context_chunks:
+                db.add(ScanContextChunk(
+                    scan_id=scan.id, file_id=row.id, blob_sha=file.blob_sha, schema_version=CONTEXT_SCHEMA,
+                    kind=chunk.kind, start_line=chunk.start_line, end_line=chunk.end_line, changed_lines=chunk.changed_lines,
+                ))
         for candidate in file.findings:
             fingerprint = hashlib.sha256(
                 json.dumps(

@@ -5,6 +5,10 @@ from pathlib import Path
 
 # Force a test-only database before importing the app, even if the developer has .env.
 os.environ["DATABASE_URL"] = "sqlite+pysqlite:///:memory:"
+os.environ["VINDEX_ACCESS_KEY"] = ""
+os.environ["RAG_ENABLE_OLLAMA"] = "false"
+os.environ["ML_ALLOW_DEMO_MODEL"] = "false"
+os.environ["ML_MODEL_PATH"] = str(Path(__file__).resolve().parent / "__nonexistent_test_model__.json")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import httpx

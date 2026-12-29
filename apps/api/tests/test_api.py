@@ -72,7 +72,7 @@ def test_bad_sync_is_atomic(client, repo_id, mock_github):
 
 def test_scan_results_read_only(client, repo_id, db_engine):
     assert client.get("/api/v1/scans").json()["total"] == 0
-    assert client.post("/api/v1/scans", json={}).status_code == 405
+    assert client.post("/api/v1/scans", json={}).status_code == 422
     assert client.get(f"/api/v1/scans/{uuid4()}").status_code == 404
 
     assert client.post(f"/api/v1/repositories/{repo_id}/prs/sync").status_code == 200

@@ -10,3 +10,7 @@
 **/node_modules
 data/
 output/
+
+**/dist
+**/test-results
+**/.vite

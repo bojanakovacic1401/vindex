@@ -19,7 +19,10 @@ Db = Annotated[Session, Depends(get_db)]
 GitHub = Annotated[GitHubClient, Depends(get_github_client)]
 
 
-@router.post("", response_model=RepositoryResponse, status_code=201)
+@router.post(
+    "", response_model=RepositoryResponse, status_code=201,
+    responses={200: {"model": RepositoryResponse, "description": "Repository already exists"}},
+)
 def add_repository(payload: RepositoryCreate, response: Response, db: Db, github: GitHub):
     repository, created = import_repository(db, github, payload.url)
     if not created:
