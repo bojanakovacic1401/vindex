@@ -4,6 +4,7 @@ import {api,ApiError,date,isActive,numeral,pageQuery,pct,readable,safeGithub,sho
 import {Badge,Card,Empty,ErrorBox,Header,InlineError,Loading,Notice,Pagination,PanelTitle,Progress,QueryContent,Refresh,ReportButton} from "./ui";
 import {ScanTable} from "./Overview";
 import {ReviewTools} from "./ReviewTools";
+import {isModelAvailabilityError,modelAvailability} from "./modelAvailability";
 import type {Features,Finding,Label,Page,Repository,ReviewLabel,Risk,Scan,ScanContext,ScanFile,Severity} from "./types";
 
 export function Scans(){
@@ -34,7 +35,7 @@ function FeaturePanel({features}:{features:Features}){
 function RiskPanel({scanId,eligible}:{scanId:string;eligible:boolean}){
   const query=useQuery<Risk>(eligible?"/scans/"+scanId+"/risk":null);
   return <Card className="risk-card"><PanelTitle title="Review priority" detail="ML advisory signal for additional human review"/>
-  {!eligible?<Empty title="Risk score unavailable" detail="A completed scan with eligible Python features is required." icon={Activity}/>:query.loading?<Loading/>:query.error?<><Notice type="warning">{query.error.message}</Notice><a className="link-action" href="#/models">Open ML Lab<ArrowUpRight size={15}/></a><button className="button secondary small" onClick={query.refresh}>Retry score</button></>:query.data?<RiskResult risk={query.data}/>:null}</Card>;
+  {!eligible?<Empty title="Risk score unavailable" detail="A completed scan with eligible Python features is required." icon={Activity}/>:query.loading?<Loading/>:query.error?(isModelAvailabilityError(query.error.code)?<><Notice type={query.error.code==="invalid_model"?"warning":"info"}><strong>{modelAvailability(query.error.code).title}</strong> — {modelAvailability(query.error.code).detail}</Notice><p className="model-status-copy">Your scan is complete. Findings and extracted features are available; a review-priority score requires a configured model.</p><div className="risk-setup-actions"><a className="button primary small" href="#/models">Set up ML model<ArrowUpRight size={15}/></a><button className="button secondary small" onClick={query.refresh}>Retry score</button></div></>:<><Notice type="warning">{query.error.message}</Notice><div className="risk-setup-actions"><a className="link-action" href="#/models">Open ML Lab<ArrowUpRight size={15}/></a><button className="button secondary small" onClick={query.refresh}>Retry score</button></div></>):query.data?<RiskResult risk={query.data}/>:null}</Card>;
 }
 function RiskResult({risk}:{risk:Risk}){
   const [all,setAll]=useState(false);
@@ -52,9 +53,9 @@ function ManualLabel({scanId,eligible}:{scanId:string;eligible:boolean}){
   async function save(){if(!label||!attested)return;setPending(true);setError(null);setMessage("");try{await api<Label>("/scans/"+scanId+"/label",{method:"PUT",body:JSON.stringify({label,reviewed_independently:true})});setAttested(false);setMessage("Manual label saved.");query.refresh();}catch(e){setError(e);}finally{setPending(false);}}
   async function remove(){if(!window.confirm("Remove the manual review label for this scan?"))return;setPending(true);setError(null);setMessage("");try{await api<void>("/scans/"+scanId+"/label",{method:"DELETE"});setLabel("");setAttested(false);setMessage("Label removed.");query.refresh();}catch(e){setError(e);}finally{setPending(false);}}
   if(!eligible)return null;
-  return <Card><PanelTitle title="Independent review label" detail="Human annotation for an authorized training dataset"/>
+  return <Card><PanelTitle title="Independent review label" detail="Optional human annotation for model training"/>
     {query.loading&&<Loading/>}{query.data?<div className="label-current"><Badge value={query.data.label} kind="neutral"/><span className="muted">{date(query.data.labeled_at)}</span><button className="button small secondary" disabled={pending} onClick={remove}>Remove label</button></div>:query.error?.status===404?<p className="muted">No manual label has been recorded.</p>:query.error&&<ErrorBox error={query.error} retry={query.refresh}/>}
-    <label className="field-label" htmlFor="manual-label">Review judgment</label><select id="manual-label" className="full-width" value={label} onChange={e=>{setLabel(e.target.value as ReviewLabel|"");setAttested(false);}}><option value="">Choose independently…</option><option value="routine_review">Routine review</option><option value="review_advised">Additional review advised</option><option value="uncertain">Uncertain — exclude from training</option></select>
+    <p className="fine-print">Only choose a label after independently reviewing the PR. This is optional and does not affect scan completion.</p><label className="field-label" htmlFor="manual-label">Review judgment</label><select id="manual-label" className="full-width" value={label} onChange={e=>{setLabel(e.target.value as ReviewLabel|"");setAttested(false);}}><option value="">Choose independently…</option><option value="routine_review">Routine review</option><option value="review_advised">Additional review advised</option><option value="uncertain">Uncertain — exclude from training</option></select>
     <label className="checkbox-label"><input type="checkbox" checked={attested} onChange={e=>setAttested(e.target.checked)}/>I independently reviewed the PR and am authorized to use this label for the experiment.</label><button className="button primary small" disabled={!label||!attested||pending} onClick={save}>{pending?"Saving…":"Save label"}</button>
     {message&&<Notice type="success">{message}</Notice>}<InlineError error={error}/>
   </Card>;

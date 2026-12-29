@@ -1,7 +1,8 @@
 import {useState} from "react";
-import {BarChart3,BrainCircuit,Database,GitFork,Target} from "lucide-react";
+import {BarChart3,BrainCircuit,Copy,Database,GitFork,Target} from "lucide-react";
 import {date,numeral,pct,readable,shortId,useQuery} from "./api";
-import {Badge,Card,Header,NoModel,Notice,PanelTitle,Progress,QueryContent,Refresh,Stat} from "./ui";
+import {Badge,Card,Header,Notice,PanelTitle,Progress,QueryContent,Refresh,Stat} from "./ui";
+import {modelAvailability} from "./modelAvailability";
 import type {DatasetSummary,Metrics,ModelCard,ModelList} from "./types";
 
 function DatasetPanel({dataset}:{dataset:DatasetSummary}){
@@ -33,10 +34,35 @@ function ModelExperiment({model}:{model:ModelCard}){
   </>;
 }
 function ActivityIcon({size}:{size?:number}){return <BarChart3 size={size}/>;}
+const demoCommands=String.raw`.\.venv\Scripts\python.exe -m pip install -r apps/api/requirements-ml.txt
+.\.venv\Scripts\python.exe -m packages.ml.cli demo --output data/ml/demo-dataset.json
+.\.venv\Scripts\python.exe -m packages.ml.cli train --dataset data/ml/demo-dataset.json --output data/ml/demo-model.json --allow-demo
+
+$env:ML_MODEL_PATH = "data/ml/demo-model.json"
+$env:ML_ALLOW_DEMO_MODEL = "true"
+$env:RAG_ENABLE_OLLAMA = "false"
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir apps/api --reload`;
+
+function ModelSetup({reason}:{reason?:string}){
+  const state=modelAvailability(reason);
+  const [copyState,setCopyState]=useState("");
+  async function copy(){
+    try { await navigator.clipboard.writeText(demoCommands);setCopyState("Copied."); }
+    catch { setCopyState("Select the commands and copy manually."); }
+  }
+  return <Card><PanelTitle title={state.title} detail="Scans and findings remain available without a trained model." action={<Badge value={state.badge} kind={reason==="invalid_model"?"failed":"neutral"}/>}/>
+    <p className="model-context">{state.detail} No Ollama, external LLM or paid API is required for ML training or inference.</p>
+    <div className="ml-setup-grid">
+      <div className="ml-setup-card"><h3>Try the synthetic demo</h3><p>Use a clearly synthetic dataset to exercise training and scoring. Demo metrics are not evidence of performance on real GitHub PRs.</p><p>Stop the API first. From the project root in PowerShell, run the commands below. If your demo files already exist, reuse them or choose new filenames.</p><pre tabIndex={0}><code>{demoCommands}</code></pre><div className="command-actions"><span role="status">{copyState}</span><button className="button secondary small" onClick={()=>void copy()}><Copy size={14}/>Copy commands</button></div></div>
+      <div className="ml-setup-card"><h3>Train on independently reviewed PRs</h3><ol><li>Scan authorized public Python pull requests.</li><li>Record independent review labels on eligible completed scans.</li><li>Collect at least 30 unique labeled snapshots from 6 repositories; both classes must appear in all data splits.</li><li>Export authorized numeric features, train offline and configure the resulting JSON artifact.</li></ol><p>See the project's README and <code>docs/phase-05-ml-review-priority.md</code> for the export and training commands. Scores remain advisory, not defect probabilities.</p><a className="button secondary small" href="#/scans">Open scans</a></div>
+    </div>
+  </Card>;
+}
+
 export function Models(){
   const query=useQuery<ModelList>("/models"),dataset=useQuery<DatasetSummary>("/ml/dataset/summary");
   return <><Header title="ML Lab" subtitle="Inspect the active model, training data and holdout evaluation." actions={<Refresh onClick={()=>{query.refresh();dataset.refresh();}}/>}/>
     <QueryContent query={dataset}>{value=><DatasetPanel dataset={value}/>}</QueryContent>
-    <QueryContent query={query}>{data=>data.status==="ready"&&data.items.length?<ModelExperiment model={data.items[0]}/>:<Card><NoModel reason={data.reason}/><div className="command-note"><span>From the project root, run the offline training workflow documented in</span><code>docs/phase-05-ml-review-priority.md</code></div></Card>}</QueryContent>
+    <QueryContent query={query}>{data=>data.status==="ready"&&data.items.length?<ModelExperiment model={data.items[0]}/>:<ModelSetup reason={data.reason}/>}</QueryContent>
   </>;
 }

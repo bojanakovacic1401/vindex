@@ -1,5 +1,5 @@
 import {useEffect,useState} from "react";
-import {Activity,BookOpen,Boxes,BrainCircuit,ChevronRight,CircleDot,FileJson,GitPullRequest,LayoutDashboard,Menu,ScanLine,ShieldAlert,X,ChartNoAxesCombined,LogOut} from "lucide-react";
+import {BookOpen,Boxes,BrainCircuit,ChevronRight,CircleDot,FileJson,GitPullRequest,LayoutDashboard,Menu,ScanLine,ShieldAlert,X,ChartNoAxesCombined,LogOut} from "lucide-react";
 import {useQuery} from "./api";
 import {Badge,Card,Empty,useRoute} from "./ui";
 import {Overview} from "./Overview";
@@ -23,8 +23,6 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function App({onLogout,demoMode=false}:{onLogout?:()=>void;demoMode?:boolean}){
   const route=useRoute(),[menu,setMenu]=useState(false);
   const health=useQuery<{status:string}>("/health",10000);
-  const ready=useQuery<{status:string;database:string}>("/ready",10000);
-  const queue=useQuery<{status:string;queued_jobs:number}>("/scans/queue/health",10000);
   useEffect(()=>setMenu(false),[route]);
   useEffect(()=>{const handler=(event:KeyboardEvent)=>{if(event.key==="Escape")setMenu(false);};window.addEventListener("keydown",handler);return()=>window.removeEventListener("keydown",handler);},[]);
   const parts=route.split("/").filter(Boolean);
@@ -32,8 +30,6 @@ export function App({onLogout,demoMode=false}:{onLogout?:()=>void;demoMode?:bool
   const validId=parts[1]&&uuid.test(parts[1])?parts[1]:undefined;
   const selected=navigation.find(n=>n.path==="/"+section)||navigation[0];
   const apiOnline=!health.error&&health.data?.status==="healthy";
-  const databaseOnline=!ready.error&&ready.data?.status==="ready";
-  const queueOnline=!queue.error&&queue.data?.status==="ready";
   const apiState=health.loading?"Connecting":apiOnline?"API online":"API offline";
   let view;
   if(parts.length===0)view=<Overview/>;
@@ -56,7 +52,6 @@ export function App({onLogout,demoMode=false}:{onLogout?:()=>void;demoMode?:bool
       <div className="nav-group-label">WORKSPACE</div>
       <nav aria-label="Main navigation">{navigation.map(({label,path,icon:Icon})=><a key={path} href={"#"+path} aria-current={selected.path===path?"page":undefined} aria-label={label} title={label} className={"nav-link"+(selected.path===path?" nav-active":"")}><Icon size={19}/><span>{label}</span>{selected.path===path&&<ChevronRight size={14} className="nav-chevron"/>}</a>)}</nav>
       <div className="sidebar-footer">
-        <div className="service-card"><div className="service-title"><Activity size={15}/><strong>{demoMode?"Demo services":"Local services"}</strong></div><div><span>API</span><i className={"service-dot "+(apiOnline?"up":"down")}/></div><div><span>Database</span><i className={"service-dot "+(databaseOnline?"up":"down")}/></div><div><span>{demoMode?"Fixture queue":"Redis queue"}</span><i className={"service-dot "+(queueOnline?"up":"down")}/></div></div>
         <a href="/docs" target="_blank" rel="noreferrer" className="docs-link"><BookOpen size={16}/>API documentation<ChevronRight size={13}/></a>
       </div>
     </aside>

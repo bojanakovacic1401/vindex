@@ -1,6 +1,7 @@
 import {Activity,ArrowUpRight,Boxes,BrainCircuit,CheckCircle2,GitPullRequest,ListChecks,Plus,ScanLine,ShieldAlert} from "lucide-react";
 import {date,isActive,numeral,pct,readable,shortId,useQuery} from "./api";
 import {ArrowLink,Badge,Card,Empty,Header,PanelTitle,Progress,QueryContent,Refresh,Stat} from "./ui";
+import {modelAvailability} from "./modelAvailability";
 import {statuses,severities,type Dashboard,type Page,type Repository,type Scan,type Severity} from "./types";
 
 const severityColors:Record<Severity,string>={high:"#f17a86",medium:"#e7b76f",low:"#48cbb4",info:"#6b8fad"};
@@ -36,6 +37,8 @@ export function Overview(){
       const totalFindings=severities.reduce((s,k)=>s+data.historical_findings_by_severity[k],0);
       const labeled=data.dataset.labels.review_advised+data.dataset.labels.routine_review;
       const eligible=data.dataset.eligible_scans;
+      const availability=modelAvailability(data.model.reason);
+      const ready=data.model.status==="ready";
       return <>
         <div className="stats-grid">
           <Stat label="Repositories" value={numeral(data.repositories)} sub="Connected repositories" icon={Boxes}/>
@@ -49,7 +52,14 @@ export function Overview(){
         </div>
         <div className="overview-grid lower-grid">
           <Card className="recent-panel"><PanelTitle title="Recent scans" detail="Latest persisted review jobs" action={<Refresh onClick={query.refresh}/>}/><ScanTable scans={data.recent_scans} repos={repositories.data?.items||[]}/></Card>
-          <Card className="model-panel"><PanelTitle title="Machine learning" detail="Review-priority model" action={<BrainCircuit size={20} className="teal"/>}/><div className="model-state"><span className="model-icon"><BrainCircuit size={29}/></span><div><strong>{data.model.status==="ready"?"Model available":"No active model"}</strong><span>{data.model.status==="ready"?(data.model.is_demo?"Synthetic demonstration":"Manual-review dataset"):"Awaiting a trained artifact"}</span></div><Badge value={data.model.status} kind={data.model.status==="ready"?"completed":"pending"}/></div>{data.model.is_demo&&<div className="demo-note">Demo scores are not real predictive-quality evidence.</div>}<div className="label-progress"><div><span>Training labels</span><strong>{labeled} / {eligible}</strong></div><Progress value={eligible?Math.round(labeled/eligible*100):0} label={false}/><small>{data.dataset.labels.uncertain} uncertain · {data.dataset.unlabeled_scans} unlabeled</small></div><a className="button secondary full-width" href="#/models"><ListChecks size={16}/>Open ML Lab<ArrowUpRight size={15}/></a></Card>
+          <Card className="model-panel">
+            <PanelTitle title="Machine learning" detail="Review-priority model" action={<BrainCircuit size={20} className="teal"/>}/>
+            <div className="model-state"><span className="model-icon"><BrainCircuit size={29}/></span><div><strong>{ready?"Model available":availability.title}</strong><span>{ready?(data.model.is_demo?"Synthetic demonstration":"Manual-review dataset"):availability.subtitle}</span></div><Badge value={ready?"Ready":availability.badge} kind={ready?"completed":data.model.reason==="invalid_model"?"failed":"neutral"}/></div>
+            {data.model.is_demo&&<div className="demo-note">Demo scores are not real predictive-quality evidence.</div>}
+            {!ready&&<p className="model-context">{availability.detail} Static analysis and findings work independently.</p>}
+            <div className="label-progress"><div><span>Training labels</span><strong>{labeled} / {eligible}</strong></div><Progress value={eligible?Math.round(labeled/eligible*100):0} label={false}/><small>{eligible?data.dataset.labels.uncertain+" uncertain · "+data.dataset.unlabeled_scans+" unlabeled":"No eligible completed Python scans yet."}</small></div>
+            <a className="button secondary full-width model-cta" href="#/models"><ListChecks size={16}/>{ready?"Open ML Lab":"Set up ML model"}<ArrowUpRight size={15}/></a>
+          </Card>
         </div>
       </>;
     }}</QueryContent>

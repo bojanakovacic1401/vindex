@@ -69,6 +69,13 @@ try {
   await visible(page.getByText("Completed scans", { exact: true }));
   await visible(page.getByText("Model available", { exact: true }));
   assert.match(await page.locator(".stat").first().innerText(), /3/);
+  assert.equal(await page.getByText("Local services",{exact:true}).count(),0);
+  assert.equal(await page.getByText("Demo services",{exact:true}).count(),0);
+  const recent=await page.locator(".recent-panel").boundingBox();
+  const model=await page.locator(".model-panel").boundingBox();
+  const severity=await page.locator(".severity-panel").boundingBox();
+  assert.ok(Math.abs(recent.y-model.y)<=1 && Math.abs(recent.height-model.height)<=1,"Overview lower cards must align vertically");
+  assert.ok(Math.abs(severity.x-model.x)<=1 && Math.abs(severity.width-model.width)<=1,"Overview columns must align across both rows");
   await page.evaluate(()=>window.scrollTo({top:0,left:0,behavior:"instant"}));
   await page.screenshot({ path: path.join(output, "overview-desktop.png"), fullPage: true });
 
@@ -86,6 +93,7 @@ try {
   await prRow.getByRole("button",{name:"Run scan"}).click();
   await visible(page.getByRole("heading",{name:"PR #24 review",exact:true}));
   await visible(page.getByText("Advisory risk score",{exact:true}));
+  const scanRoute=await page.evaluate(()=>location.hash);
   await visible(page.getByText("Synthetic demo model.",{exact:true}));
   await page.evaluate(()=>window.scrollTo({top:0,left:0,behavior:"instant"}));
   await page.screenshot({path:path.join(output,"scan-desktop.png"),fullPage:true});
@@ -144,6 +152,23 @@ try {
   await page.evaluate(()=>window.scrollTo({top:0,left:0,behavior:"instant"}));
   await page.screenshot({path:path.join(output,"ml-lab-desktop.png"),fullPage:true});
 
+  // Explicitly simulate the API's supported missing-model response; do not
+  // replace the actual scan/database fixture. Verify it isn't shown as a scan failure.
+  const missingRisk="**/api/v1/scans/*/risk";
+  const missingModels="**/api/v1/models";
+  await page.route(missingRisk,route=>route.fulfill({status:503,json:{error:{code:"model_unavailable",message:"No configured trained model artifact. Train or select one locally."}}}));
+  await page.route(missingModels,route=>route.fulfill({status:200,json:{status:"unavailable",reason:"model_unavailable",items:[]}}));
+  await page.evaluate(hash=>{location.hash=hash;},scanRoute);
+  await visible(page.getByText("Your scan is complete.",{exact:false}));
+  await visible(page.getByRole("heading",{name:"Scan lifecycle"}));
+  await page.getByRole("link",{name:"Set up ML model",exact:true}).click();
+  await visible(page.getByRole("heading",{name:"Train on independently reviewed PRs"}));
+  await visible(page.getByRole("heading",{name:"Try the synthetic demo"}));
+  await visible(page.getByRole("button",{name:"Copy commands"}));
+  assert.match(await page.locator(".ml-setup-card pre").innerText(),/RAG_ENABLE_OLLAMA = "false"/);
+  await page.unroute(missingRisk);
+  await page.unroute(missingModels);
+
   await page.setViewportSize({width:390,height:844});
   await click(page,"Open navigation");
   await page.getByRole("link",{name:"Overview",exact:true}).click();
@@ -159,7 +184,7 @@ try {
   await click(page,"Lock workspace");
   await visible(page.getByRole("heading",{name:"Workspace access"}));
   assert.deepEqual(pageErrors,[]);
-  console.log("PASS: actual FastAPI + isolated SQLite, simulated GitHub/queue: import, sync, scan, risk, labels, download, findings, explanations, review decisions, analytics, same-PR comparison, access gate, ML Lab, mobile.");
+  console.log("PASS: actual FastAPI + isolated SQLite, simulated GitHub/queue: import, sync, scan, risk, labels, download, findings, explanations, review decisions, analytics, same-PR comparison, access gate, aligned dashboard, missing model UI, ML Lab, mobile.");
 } finally {
   await browser?.close();
   for (const child of children.reverse()) child.kill();
