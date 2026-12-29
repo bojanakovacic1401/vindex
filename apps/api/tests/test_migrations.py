@@ -6,7 +6,7 @@ import sys
 from sqlalchemy import create_engine, inspect
 
 ROOT = Path(__file__).resolve().parents[3]
-TABLES = {"repositories", "pull_requests", "scans", "scan_files", "findings", "scan_features"}
+TABLES = {"repositories", "pull_requests", "scans", "scan_files", "findings", "scan_features", "review_labels"}
 
 
 def run_alembic(env, *args):
@@ -61,7 +61,7 @@ def test_incremental_upgrade_preserves_existing_repositories(tmp_path):
     run_alembic(env, "upgrade", "head")
     with engine.connect() as connection:
         assert connection.scalar(text("SELECT provider_repo_id FROM repositories WHERE id = :id"), {"id": row_id}) == 123
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0003"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0004"
     engine.dispose()
 
 

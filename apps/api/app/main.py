@@ -9,6 +9,9 @@ from app.core.errors import ApiError
 from app.routers.findings import router as findings_router
 from app.routers.repositories import router as repositories_router
 from app.routers.scans import router as scans_router
+from app.routers.ml import router as ml_router
+from app.routers.dashboard import router as dashboard_router
+from app.routers.reports import router as reports_router
 
 app = FastAPI(
     title=settings.app_name,
@@ -18,6 +21,9 @@ app = FastAPI(
 app.include_router(repositories_router, prefix="/api/v1")
 app.include_router(scans_router, prefix="/api/v1")
 app.include_router(findings_router, prefix="/api/v1")
+app.include_router(ml_router, prefix="/api/v1")
+app.include_router(dashboard_router, prefix="/api/v1")
+app.include_router(reports_router, prefix="/api/v1")
 
 
 @app.exception_handler(ApiError)

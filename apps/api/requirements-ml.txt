@@ -1,0 +1,3 @@
+# Optional offline training dependencies. The running API/worker use pure-Python inference.
+-r requirements.txt
+scikit-learn>=1.7,<1.9

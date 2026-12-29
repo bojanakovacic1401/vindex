@@ -6,3 +6,6 @@ from app.models.finding import Finding
 from app.models.scan_features import ScanFeatures
 
 __all__ = ["Repository", "PullRequest", "Scan", "ScanFile", "Finding", "ScanFeatures"]
+from app.models.review_label import ReviewLabel
+
+__all__.append("ReviewLabel")
